@@ -1,0 +1,14 @@
+import { Router } from 'express';
+import { listPosts, createPost, deletePost, likePost, unlikePost } from '../controllers/post.controller.js';
+import auth from '../middleware/auth.js';
+import optionalAuth from '../middleware/optionalAuth.js';
+
+const router = Router();
+
+router.get('/', optionalAuth, listPosts);
+router.post('/', auth, createPost);
+router.delete('/:id', auth, deletePost);
+router.post('/:id/like', auth, likePost);
+router.delete('/:id/like', auth, unlikePost);
+
+export default router;

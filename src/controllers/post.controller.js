@@ -1,0 +1,87 @@
+import Post from '../models/Post.js';
+import Like from '../models/Like.js';
+
+export const listPosts = async (req, res) => {
+  try {
+    const posts = await Post.find()
+      .sort({ createdAt: -1 })
+      .populate('user', 'username email createdAt avatarUrl')
+      .lean();
+
+    if (req.user) {
+      const userLikes = await Like.find({ user: req.user._id, post: { $in: posts.map(p => p._id) } }).lean();
+      const likedSet = new Set(userLikes.map(l => String(l.post)));
+      const withLiked = posts.map(p => ({ ...p, likedByMe: likedSet.has(String(p._id)) }));
+      return res.json(withLiked);
+    }
+
+    return res.json(posts);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
+
+export const createPost = async (req, res) => {
+  try {
+    const { content } = req.body;
+    if (!content || content.trim().length === 0) {
+      return res.status(400).json({ message: 'Content is required' });
+    }
+    if (content.length > 280) {
+      return res.status(400).json({ message: 'Content exceeds 280 characters' });
+    }
+    const post = await Post.create({ content: content.trim(), user: req.user._id });
+    const populated = await post.populate('user', 'username email createdAt avatarUrl');
+    return res.status(201).json(populated);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
+
+export const deletePost = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const post = await Post.findById(id);
+    if (!post) return res.status(404).json({ message: 'Post not found' });
+    if (String(post.user) !== String(req.user._id)) {
+      return res.status(403).json({ message: 'Not allowed' });
+    }
+    await Like.deleteMany({ post: post._id });
+    await post.deleteOne();
+    return res.json({ message: 'Deleted' });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
+
+export const likePost = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const exists = await Like.findOne({ user: req.user._id, post: id });
+    if (exists) return res.status(200).json({ message: 'Already liked' });
+
+    await Like.create({ user: req.user._id, post: id });
+    await Post.findByIdAndUpdate(id, { $inc: { likesCount: 1 } });
+    return res.status(201).json({ message: 'Liked' });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
+
+export const unlikePost = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const removed = await Like.findOneAndDelete({ user: req.user._id, post: id });
+    if (removed) {
+      await Post.findByIdAndUpdate(id, { $inc: { likesCount: -1 } });
+    }
+    return res.json({ message: 'Unliked' });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
