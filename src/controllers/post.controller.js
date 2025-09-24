@@ -44,16 +44,24 @@ export const deletePost = async (req, res) => {
   try {
     const { id } = req.params;
     const post = await Post.findById(id);
-    if (!post) return res.status(404).json({ message: 'Post not found' });
-    if (String(post.user) !== String(req.user._id)) {
-      return res.status(403).json({ message: 'Not allowed' });
+    
+    if (!post) {
+      return res.status(404).json({ message: 'Publication non trouvée' });
     }
+
+    if (String(post.user) !== String(req.user._id)) {
+      return res.status(403).json({ message: 'Non autorisé à supprimer cette publication' });
+    }
+
     await Like.deleteMany({ post: post._id });
+    
     await post.deleteOne();
-    return res.json({ message: 'Deleted' });
+    
+    return res.json({ message: 'Publication supprimée avec succès' });
+    
   } catch (err) {
     console.error(err);
-    return res.status(500).json({ message: 'Server error' });
+    return res.status(500).json({ message: 'Erreur lors de la suppression de la publication' });
   }
 };
 
