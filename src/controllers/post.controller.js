@@ -85,3 +85,38 @@ export const unlikePost = async (req, res) => {
     return res.status(500).json({ message: 'Server error' });
   }
 };
+
+export const updatePost = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { content } = req.body;
+
+    if (!content || content.trim().length === 0) {
+      return res.status(400).json({ message: 'Le contenu est requis' });
+    }
+    if (content.length > 280) {
+      return res.status(400).json({ message: 'Le contenu ne doit pas dépasser 280 caractères' });
+    }
+
+    const post = await Post.findById(id);
+    
+    if (!post) {
+      return res.status(404).json({ message: 'Publication non trouvée' });
+    }
+
+    if (String(post.user) !== String(req.user._id)) {
+      return res.status(403).json({ message: 'Non autorisé à modifier cette publication' });
+    }
+
+    post.content = content.trim();
+    post.updatedAt = new Date();
+    await post.save();
+
+    const updatedPost = await Post.findById(id).populate('user', 'username email createdAt avatarUrl');
+    return res.json(updatedPost);
+
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'Erreur serveur' });
+  }
+};
