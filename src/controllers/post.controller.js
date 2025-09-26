@@ -91,34 +91,11 @@ export const deletePost = async (req, res) => {
   }
 };
 
-export const updatePost = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { content } = req.body;
-    if (!content || !content.trim()) return res.status(400).json({ message: 'Content is required' });
-    if (content.trim().length > 280) return res.status(400).json({ message: 'Content exceeds 280 characters' });
-
-    const post = await Post.findById(id);
-    if (!post) return res.status(404).json({ message: 'Post not found' });
-    if (String(post.user) !== String(req.user._id)) {
-      return res.status(403).json({ message: 'Not allowed' });
-    }
-    post.content = content.trim();
-    await post.save();
-    const populated = await post.populate('user', 'username email createdAt avatarUrl');
-    return res.json(populated);
-  } catch (err) {
-    console.error(err);
-    return res.status(500).json({ message: 'Server error' });
-  }
-};
-
 export const likePost = async (req, res) => {
   try {
     const { id } = req.params;
     const exists = await Like.findOne({ user: req.user._id, post: id });
     if (exists) return res.status(200).json({ message: 'Already liked' });
-
     await Like.create({ user: req.user._id, post: id });
     await Post.findByIdAndUpdate(id, { $inc: { likesCount: 1 } });
     return res.status(201).json({ message: 'Liked' });
