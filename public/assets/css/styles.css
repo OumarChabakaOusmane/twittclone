@@ -1,0 +1,43 @@
+:root {
+  --brand-primary: #1da1f2;
+  --brand-primary-600: #1991da;
+  --brand-bg: #f5f8fa;
+  --brand-border: #e6ecf0;
+  --brand-text: #0f1419;
+}
+
+/* Base */
+html, body { height: 100%; }
+body { background-color: var(--brand-bg); color: var(--brand-text); }
+
+/* Layout */
+.container-narrow { max-width: 720px; }
+
+/* Navbar */
+.navbar { box-shadow: 0 1px 0 rgba(0,0,0,0.05); }
+.navbar-brand { font-weight: 800; font-size: 1.8rem; letter-spacing: 0.2px; }
+#authArea .btn { padding: 0.5rem 1rem; font-weight: 600; }
+
+/* Brand logo */
+.brand-logo { width: 48px; height: 48px; border-radius: 50%; box-shadow: 0 1px 3px rgba(0,0,0,0.08); transition: box-shadow .2s ease, transform .2s ease; }
+.brand-logo:hover { box-shadow: 0 0 0 3px rgba(29,161,242,.15), 0 2px 6px rgba(0,0,0,.08); transform: translateY(-1px); }
+
+/* Cards */
+.card { box-shadow: 0 2px 8px rgba(0,0,0,0.05); border: 1px solid var(--brand-border); }
+.card:hover { box-shadow: 0 4px 14px rgba(0,0,0,0.06); }
+
+/* Text */
+.pointer { cursor: pointer; }
+.post-content { white-space: pre-wrap; }
+
+/* Buttons */
+.btn-primary { background-color: var(--brand-primary); border-color: var(--brand-primary); }
+.btn-primary:hover { background-color: var(--brand-primary-600); border-color: var(--brand-primary-600); }
+.btn-outline-primary { color: var(--brand-primary); border-color: var(--brand-primary); }
+.btn-outline-primary:hover { color: #fff; background-color: var(--brand-primary); border-color: var(--brand-primary); }
+
+/* Forms */
+.form-control:focus { border-color: var(--brand-primary); box-shadow: 0 0 0 .2rem rgba(29,161,242,.15); }
+
+/* Toasts */
+.toast-container { position: fixed; top: 1rem; right: 1rem; z-index: 1080; }

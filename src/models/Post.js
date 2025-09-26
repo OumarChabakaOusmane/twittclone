@@ -5,6 +5,7 @@ const postSchema = new mongoose.Schema(
     content: { type: String, required: true, maxlength: 280 },
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     likesCount: { type: Number, default: 0 },
+    commentsCount: { type: Number, default: 0 },
   },
   { timestamps: true }
 );

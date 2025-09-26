@@ -149,17 +149,30 @@ function Comments({ postId, token, me }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState('');
+  const [editingId, setEditingId] = useState(null);
+  const [editText, setEditText] = useState('');
+  const [page, setPage] = useState(1);
+  const [limit] = useState(5);
+  const [hasMore, setHasMore] = useState(false);
 
-  const load = async () => {
+  const load = async (append = false) => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/posts/${postId}/comments`);
+      const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+      const res = await fetch(`${API_BASE}/posts/${postId}/comments?${params.toString()}`);
       const data = await res.json();
-      setItems(Array.isArray(data) ? data : []);
+      if (Array.isArray(data)) {
+        setItems(append ? [...items, ...data] : data);
+        setHasMore(false);
+      } else {
+        setItems(append ? [...items, ...(data.data || [])] : (data.data || []));
+        setHasMore((data.page || 1) < (data.totalPages || 1));
+      }
     } finally { setLoading(false); }
   };
 
-  useEffect(() => { load(); }, [postId]);
+  useEffect(() => { setPage(1); }, [postId]);
+  useEffect(() => { load(false); }, [page, postId]);
 
   const submit = async (e) => {
     e.preventDefault(); if (!text.trim()) return;
@@ -173,6 +186,8 @@ function Comments({ postId, token, me }) {
       if (!res.ok) throw new Error(data.message || 'Erreur');
       setItems([data, ...items]);
       setText('');
+      // Notify parent via custom event to update commentsCount if present
+      document.dispatchEvent(new CustomEvent('comments:count', { detail: { postId, delta: 1 } }));
     } catch (e) {
       showToast({ title: 'Erreur', message: e.message, variant: 'danger' });
     }
@@ -184,6 +199,27 @@ function Comments({ postId, token, me }) {
       const res = await fetch(`${API_BASE}/comments/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok) throw new Error('Suppression impossible');
       setItems(items.filter(c => c._id !== id));
+      document.dispatchEvent(new CustomEvent('comments:count', { detail: { postId, delta: -1 } }));
+    } catch (e) {
+      showToast({ title: 'Erreur', message: e.message, variant: 'danger' });
+    }
+  };
+
+  const startEdit = (c) => { setEditingId(c._id); setEditText(c.content); };
+  const cancelEdit = () => { setEditingId(null); setEditText(''); };
+  const saveEdit = async () => {
+    if (!editText.trim() || !editingId) return;
+    try {
+      const res = await fetch(`${API_BASE}/comments/${editingId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ content: editText })
+      });
+      const updated = await res.json();
+      if (!res.ok) throw new Error(updated.message || 'Mise à jour impossible');
+      setItems(items.map(c => c._id === editingId ? updated : c));
+      cancelEdit();
+      showToast({ title: 'Modifié', message: 'Commentaire mis à jour', variant: 'success' });
     } catch (e) {
       showToast({ title: 'Erreur', message: e.message, variant: 'danger' });
     }
@@ -212,10 +248,23 @@ function Comments({ postId, token, me }) {
                       <a href={`#/profile/${c.user?.username || ''}`} className="text-decoration-none">@{c.user?.username || 'user'}</a>
                       <small className="text-muted">{new Date(c.createdAt).toLocaleString()}</small>
                     </div>
-                    <div>{c.content}</div>
+                    {editingId === c._id ? (
+                      <div>
+                        <textarea className="form-control" rows="2" maxLength={280} value={editText} onChange={e => setEditText(e.target.value)} />
+                        <div className="d-flex gap-2 mt-2">
+                          <button className="btn btn-primary btn-sm" disabled={!editText.trim()} onClick={saveEdit}>Enregistrer</button>
+                          <button className="btn btn-outline-secondary btn-sm" onClick={cancelEdit}>Annuler</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div>{c.content}</div>
+                    )}
                   </div>
                   {me && me.id === (c.user?._id || c.user) && (
-                    <button className="btn btn-sm btn-outline-danger" onClick={() => remove(c._id)}>Supprimer</button>
+                    <div className="btn-group">
+                      {editingId !== c._id && <button className="btn btn-sm btn-outline-secondary" onClick={() => startEdit(c)}>Modifier</button>}
+                      <button className="btn btn-sm btn-outline-danger" onClick={() => remove(c._id)}>Supprimer</button>
+                    </div>
                   )}
                 </li>
               );
@@ -223,14 +272,40 @@ function Comments({ postId, token, me }) {
           </ul>
         )
       )}
+      {!loading && hasMore && (
+        <div className="text-center mt-2">
+          <button className="btn btn-sm btn-outline-primary" onClick={() => setPage(p => p + 1)}>Charger plus</button>
+        </div>
+      )}
     </div>
   );
 }
 
-function PostItem({ post, onLikeToggle, onDelete, me }) {
+function PostItem({ post, onLikeToggle, onDelete, me, onCommentsCount }) {
   const liked = post.likedByMe;
   const [showComments, setShowComments] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editText, setEditText] = useState(post.content);
   const avatar = post.user?.avatarUrl || `https://api.dicebear.com/8.x/initials/svg?seed=${encodeURIComponent(post.user?.username || 'U')}`;
+
+  const saveEdit = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/posts/${post._id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
+        body: JSON.stringify({ content: editText })
+      });
+      const updated = await res.json();
+      if (!res.ok) throw new Error(updated.message || 'Mise à jour impossible');
+      // Update UI: replace post content
+      post.content = updated.content;
+      setIsEditing(false);
+      showToast({ title: 'Modifié', message: 'Le post a été mis à jour', variant: 'success' });
+    } catch (e) {
+      showToast({ title: 'Erreur', message: e.message, variant: 'danger' });
+    }
+  };
+
   return (
     <div className="card mb-3">
       <div className="card-body">
@@ -243,14 +318,28 @@ function PostItem({ post, onLikeToggle, onDelete, me }) {
             </div>
           </div>
           {me && me.id === (post.user?._id || post.user) && (
-            <button className="btn btn-sm btn-outline-danger" onClick={() => onDelete(post._id)}>Supprimer</button>
+            <div className="btn-group">
+              {!isEditing && <button className="btn btn-sm btn-outline-secondary" onClick={() => { setIsEditing(true); setEditText(post.content); }}>Modifier</button>}
+              <button className="btn btn-sm btn-outline-danger" onClick={() => onDelete(post._id)}>Supprimer</button>
+            </div>
           )}
         </div>
-        <p className="post-content mt-2">{post.content}</p>
+        {!isEditing ? (
+          <p className="post-content mt-2">{post.content}</p>
+        ) : (
+          <div className="mt-2">
+            <textarea className="form-control" rows="3" maxLength={280} value={editText} onChange={e => setEditText(e.target.value)} />
+            <div className="d-flex gap-2 mt-2">
+              <button className="btn btn-primary btn-sm" disabled={!editText.trim()} onClick={saveEdit}>Enregistrer</button>
+              <button className="btn btn-outline-secondary btn-sm" onClick={() => setIsEditing(false)}>Annuler</button>
+            </div>
+          </div>
+        )}
         <div className="d-flex gap-2">
           <button className={`btn btn-sm ${liked ? 'btn-primary' : 'btn-outline-primary'}`} onClick={() => onLikeToggle(post)}>
             ❤ {post.likesCount || 0}
           </button>
+          <span className="badge text-bg-light align-self-center">💬 {post.commentsCount || 0}</span>
           <button className="btn btn-sm btn-outline-secondary" onClick={() => setShowComments(v => !v)}>
             {showComments ? 'Masquer' : 'Commentaires'}
           </button>
@@ -267,19 +356,46 @@ function Feed({ token, user }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const [limit] = useState(10);
+  const [hasMore, setHasMore] = useState(false);
 
-  const load = async () => {
+  const load = async (append = false) => {
     setLoading(true); setError('');
     try {
-      const res = await fetch(`${API_BASE}/posts`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      const params = new URLSearchParams();
+      if (q.trim()) params.set('q', q.trim());
+      params.set('page', String(page));
+      params.set('limit', String(limit));
+      const res = await fetch(`${API_BASE}/posts?${params.toString()}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || 'Erreur');
-      setPosts(data);
+      if (data && Array.isArray(data)) {
+        setPosts(append ? [...posts, ...data] : data);
+        setHasMore(false);
+      } else if (data && Array.isArray(data.data)) {
+        setPosts(append ? [...posts, ...data.data] : data.data);
+        setHasMore(data.page < data.totalPages);
+      } else {
+        setPosts([]);
+        setHasMore(false);
+      }
     } catch (e) { setError(e.message); showToast({ title: 'Erreur', message: e.message, variant: 'danger' }); }
     finally { setLoading(false); }
   };
 
-  useEffect(() => { load(); }, [token]);
+  useEffect(() => { setPage(1); }, [token, q]);
+  useEffect(() => { load(false); }, [page, token]);
+
+  useEffect(() => {
+    const handler = (ev) => {
+      const { postId, delta } = ev.detail || {};
+      setPosts(ps => ps.map(p => p._id === postId ? { ...p, commentsCount: (p.commentsCount || 0) + (delta || 0) } : p));
+    };
+    document.addEventListener('comments:count', handler);
+    return () => document.removeEventListener('comments:count', handler);
+  }, []);
 
   const submit = async (e) => {
     e.preventDefault(); if (!content.trim()) return;
@@ -326,6 +442,11 @@ function Feed({ token, user }) {
 
   return (
     <div>
+      <div className="d-flex gap-2 mb-3">
+        <input className="form-control" placeholder="Rechercher un post ou un @username" value={q} onChange={e => setQ(e.target.value)} />
+        <button className="btn btn-outline-secondary" onClick={() => { setPage(1); load(false); }}>Rechercher</button>
+        {q && <button className="btn btn-outline-danger" onClick={() => { setQ(''); setPage(1); }}>Annuler</button>}
+      </div>
       {user && (
         <div className="card mb-3">
           <div className="card-body">
@@ -352,6 +473,11 @@ function Feed({ token, user }) {
       {!loading && posts.length > 0 && posts.map(p => (
         <PostItem key={p._id} post={p} onLikeToggle={onLikeToggle} onDelete={onDelete} me={user} />
       ))}
+      {!loading && hasMore && (
+        <div className="text-center my-3">
+          <button className="btn btn-outline-primary" onClick={() => setPage(p => p + 1)}>Charger plus</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -428,7 +554,8 @@ function Profile({ username }) {
               <small className="text-muted">{new Date(p.createdAt).toLocaleString()}</small>
             </div>
             <p className="post-content mt-2">{p.content}</p>
-            <span className="badge text-bg-light">❤ {p.likesCount || 0}</span>
+            <span className="badge text-bg-light me-2">❤ {p.likesCount || 0}</span>
+            <span className="badge text-bg-light">💬 {p.commentsCount || 0}</span>
           </div>
         </div>
       ))}

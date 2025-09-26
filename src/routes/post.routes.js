@@ -9,6 +9,7 @@ router.get('/', optionalAuth, listPosts);
 router.post('/', auth, createPost);
 router.put('/:id', auth, updatePost);
 router.delete('/:id', auth, deletePost);
+router.patch('/:id', auth, updatePost);
 router.post('/:id/like', auth, likePost);
 router.delete('/:id/like', auth, unlikePost);
 
