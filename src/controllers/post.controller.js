@@ -1,6 +1,7 @@
 import Post from '../models/Post.js';
 import Like from '../models/Like.js';
 import User from '../models/User.js';
+import sse from '../utils/sse.js';
 
 export const listPosts = async (req, res) => {
   try {
@@ -97,8 +98,10 @@ export const likePost = async (req, res) => {
     const exists = await Like.findOne({ user: req.user._id, post: id });
     if (exists) return res.status(200).json({ message: 'Already liked' });
     await Like.create({ user: req.user._id, post: id });
-    await Post.findByIdAndUpdate(id, { $inc: { likesCount: 1 } });
-    return res.status(201).json({ message: 'Liked' });
+    const updated = await Post.findByIdAndUpdate(id, { $inc: { likesCount: 1 } }, { new: true, select: 'likesCount' });
+    // Broadcast like count update
+    sse.broadcast({ type: 'like:update', postId: String(id), likesCount: updated?.likesCount || 0 });
+    return res.status(201).json({ message: 'Liked', likesCount: updated?.likesCount || 0 });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: 'Server error' });
@@ -110,7 +113,9 @@ export const unlikePost = async (req, res) => {
     const { id } = req.params;
     const removed = await Like.findOneAndDelete({ user: req.user._id, post: id });
     if (removed) {
-      await Post.findByIdAndUpdate(id, { $inc: { likesCount: -1 } });
+      const updated = await Post.findByIdAndUpdate(id, { $inc: { likesCount: -1 } }, { new: true, select: 'likesCount' });
+      // Broadcast like count update
+      sse.broadcast({ type: 'like:update', postId: String(id), likesCount: updated?.likesCount || 0 });
     }
     return res.json({ message: 'Unliked' });
   } catch (err) {

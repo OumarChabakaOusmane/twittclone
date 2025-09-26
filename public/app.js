@@ -397,6 +397,27 @@ function Feed({ token, user }) {
     return () => document.removeEventListener('comments:count', handler);
   }, []);
 
+  // Subscribe to server-sent events for real-time like count updates
+  useEffect(() => {
+    const es = new EventSource('/api/events');
+    es.onmessage = (ev) => {
+      try {
+        const data = JSON.parse(ev.data || '{}');
+        if (data && data.type === 'like:update' && data.postId) {
+          setPosts(ps => ps.map(p => p._id === data.postId ? { ...p, likesCount: data.likesCount ?? p.likesCount } : p));
+        }
+      } catch (e) {
+        // ignore malformed events
+      }
+    };
+    es.onerror = () => {
+      // Connection will auto-retry by default; we can optionally close or log
+    };
+    return () => {
+      try { es.close(); } catch (_) {}
+    };
+  }, []);
+
   const submit = async (e) => {
     e.preventDefault(); if (!content.trim()) return;
     setSubmitting(true);

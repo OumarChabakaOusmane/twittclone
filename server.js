@@ -10,6 +10,7 @@ import authRoutes from './src/routes/auth.routes.js';
 import postRoutes from './src/routes/post.routes.js';
 import userRoutes from './src/routes/user.routes.js';
 import commentRoutes from './src/routes/comment.routes.js';
+import sse from './src/utils/sse.js';
 
 dotenv.config();
 
@@ -31,6 +32,18 @@ app.use('/api/auth', authRoutes);
 app.use('/api/posts', postRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api', commentRoutes);
+
+// SSE events endpoint
+app.get('/api/events', (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+
+  // Initial comment to keep connection open
+  res.write(': connected\n\n');
+  sse.addClient(res);
+});
 
 // Fallback to index.html for frontend routes
 app.get('*', (req, res) => {
